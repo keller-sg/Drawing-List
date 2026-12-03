@@ -205,6 +205,25 @@ function cleanList(text) {
   return out;
 }
 
+// Look-alike key: catches misreads like PA5 / PAS, O / 0, I / 1
+const lookKey = n => n.toUpperCase().replace(/\.(DWG|PDF)$/, m => m).replace(/O/g,"0").replace(/[IL]/g,"1").replace(/S/g,"5").replace(/B/g,"8").replace(/Z/g,"2");
+function mergeIntoBox(newNames, msgId) {
+  const existing = cleanList($("f-files").value);
+  const have = new Set(existing.map(n => n.toLowerCase()));
+  const incoming = cleanList(newNames.join("\n"));
+  const added = incoming.filter(n => !have.has(n.toLowerCase()));
+  const skipped = incoming.length - added.length;
+  const all = [...existing, ...added];
+  $("f-files").value = all.join("\n");
+  // warn about near-duplicates
+  const seen = new Map(), alike = [];
+  for (const n of all) { const k = lookKey(n); if (seen.has(k)) alike.push(`${seen.get(k)}  ⇄  ${n}`); else seen.set(k, n); }
+  let t = `✓ ${added.length} new added · ${skipped} skipped (already in list) · ${all.length} files total`;
+  if (alike.length) t += `\n⚠ These look like the same file (check spelling, delete the wrong one):\n` + alike.join("\n");
+  $(msgId).textContent = t; $(msgId).className = "msg" + (alike.length ? " err" : "");
+  $(msgId).style.whiteSpace = "pre-wrap";
+}
+
 /* ---------- Screenshot reading (OCR) ---------- */
 function prepImage(img) {           // enlarge, grey, dark text on white
   const scale = img.width < 900 ? 3 : img.width < 1600 ? 2 : 1;
@@ -253,10 +272,8 @@ async function readImage(file) {
   const { data } = await worker.recognize(prepImage(img));
   await worker.terminate();
   const names = data.text.split("\n").map(cleanOcrLine).filter(Boolean).map(n => n + "." + ext);
-  const existing = cleanList($("f-files").value);
-  const merged = cleanList([...existing, ...names].join("\n"));
-  $("f-files").value = merged.join("\n");
-  setMsg("ocrMsg", `Found ${names.length} names (${ext.toUpperCase()}) ✓ Please check them below.`);
+  setMsg("ocrMsg", `Read ${names.length} names as ${ext.toUpperCase()} from the picture. Please check them below.`);
+  mergeIntoBox(names, "msg");
 }
 async function handleImages(files) {
   for (const f of files) {
@@ -304,7 +321,7 @@ function render() {
 
 function openModal(p) {
   editing = p ? p.id : null;
-  $("mTitle").textContent = p ? `Edit ${p.code}` : "New project";
+  $("mTitle").textContent = p ? `Update ${p.code} — new files are added, duplicates skipped` : "New project";
   $("f-code").value = p?.code || ""; $("f-name").value = p?.name || "";
   $("f-files").value = (p?.files || []).join("\n");
   $("preview").style.display = "none"; setMsg("ocrMsg", ""); setMsg("msg", "");
@@ -316,9 +333,13 @@ $("saveBtn").onclick = async () => {
   const code = $("f-code").value.trim(), name = $("f-name").value.trim();
   if (!code) return setMsg("msg", "Please fill in the Project Code.", true);
   const files = cleanList($("f-files").value);
+  const before = editing ? (projects.find(p => p.id === editing)?.files || []).length : 0;
   const data = { code, name, files, updatedAt: serverTimestamp() };
   try {
-    if (editing) await updateDoc(doc(db, COL, editing), data);
+    if (editing) {
+      await updateDoc(doc(db, COL, editing), data);
+      if (files.length !== before) alert(`Saved ✓  ${before} → ${files.length} files`);
+    }
     else { const ref = await addDoc(col, { ...data, createdMs: Date.now() }); current = ref.id; }
     closeModal();
   } catch (e) { setMsg("msg", "Could not save: " + e.message, true); }
@@ -360,7 +381,11 @@ $("imgInput").onchange = e => handleImages([...e.target.files]);
 document.addEventListener("paste", e => {
   if (!$("modal").classList.contains("show")) return;
   const imgs = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith("image/")).map(i => i.getAsFile());
-  if (imgs.length) { e.preventDefault(); handleImages(imgs); }
+  if (imgs.length) { e.preventDefault(); handleImages(imgs); return; }
+  const txt = e.clipboardData?.getData("text") || "";
+  if (e.target.id === "f-files" && /\.(dwg|pdf)/i.test(txt) && $("f-files").value.trim()) {
+    e.preventDefault(); mergeIntoBox(txt.split(/\r?\n/), "msg");
+  }
 });
 
 $("authBtn").onclick = async () => {
