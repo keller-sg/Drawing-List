@@ -36,10 +36,14 @@
   td.c{text-align:center}
   .ok{color:var(--ok);font-weight:700} .no{color:var(--miss);font-weight:700}
   .old{font-size:12px;color:var(--muted)}
+  td.title{min-width:260px}
+  td.edit{cursor:text;outline:none}
+  td.edit:empty::before{content:"tap to add title";color:#475569;font-style:italic}
+  td.edit:focus{background:#334155 !important;box-shadow:inset 0 0 0 2px var(--accent)}
   tr.grp td{background:#0b1222 !important;color:var(--accent);font-weight:700;font-size:12px}
   .empty{color:var(--muted);text-align:center;padding:30px 0}
   .fab{position:fixed;right:20px;bottom:24px;width:60px;height:60px;border-radius:50%;font-size:32px;line-height:1;
-       background:var(--accent);color:#0f172a;border:none;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer;z-index:6}
+       background:var(--accent);color:#0f172a;border:none;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer;z-index:6;display:none}
   .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:10}
   .modal.show{display:flex}
   .sheet{background:var(--card);width:100%;max-width:680px;max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
@@ -83,9 +87,9 @@
 <div class="wrap">
   <table>
     <thead><tr>
-      <th>Drawing No.</th><th>Latest Rev</th><th>DWG</th><th>PDF</th><th>Previous Revs</th>
+      <th>Drawing No.</th><th>Title</th><th>Latest Rev</th><th>DWG</th><th>PDF</th><th>Previous Revs</th>
     </tr></thead>
-    <tbody id="body"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+    <tbody id="body"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
   </table>
 </div>
 
@@ -136,7 +140,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp }
+import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, FieldPath }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -275,21 +279,26 @@ function render() {
     const ds = buildDrawings(p.files || []);
     if (current === "__all") {
       const g = document.createElement("tr"); g.className = "grp";
-      g.innerHTML = `<td colspan="5">${esc(p.code)}${p.name ? " – " + esc(p.name) : ""} (${ds.length})</td>`; body.append(g);
+      g.innerHTML = `<td colspan="6">${esc(p.code)}${p.name ? " – " + esc(p.name) : ""} (${ds.length})</td>`; body.append(g);
     }
     for (const d of ds) {
       n++; if (!d.pdf) noPdf++; if (!d.dwg) noDwg++;
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${esc(d.no)}</td><td class="c">${esc(d.rev)}</td>
+      const title = (p.titles || {})[d.no] || "";
+      tr.innerHTML = `<td>${esc(d.no)}</td>
+        <td class="title${isAdmin ? " edit" : ""}" ${isAdmin ? 'contenteditable="plaintext-only"' : ""}
+            data-p="${esc(p.id)}" data-no="${esc(d.no)}" data-old="${esc(title)}">${esc(title)}</td>
+        <td class="c">${esc(d.rev)}</td>
         <td class="c ${d.dwg ? "ok" : "no"}">${d.dwg ? "✓" : "✗"}</td>
         <td class="c ${d.pdf ? "ok" : "no"}">${d.pdf ? "✓" : "✗"}</td>
         <td class="old">${esc(d.old.join(", "))}</td>`;
       body.append(tr);
     }
   }
-  if (!n) body.innerHTML = `<tr><td colspan="5" class="empty">${projects.length ? "No drawings in this project yet" : "No projects yet · tap + to add one"}</td></tr>`;
+  if (!n) body.innerHTML = `<tr><td colspan="6" class="empty">${projects.length ? "No drawings in this project yet" : "No projects yet · tap + to add one"}</td></tr>`;
   $("info").innerHTML = `<b>${n}</b> drawings · <span class="m">${noPdf} no PDF</span> · <span class="m">${noDwg} no DWG</span>`;
   $("adminBar").classList.toggle("show", isAdmin);
+  $("newBtn").style.display = isAdmin ? "block" : "none";
   ["editBtn", "delBtn"].forEach(id => $(id).disabled = current === "__all");
 }
 
@@ -314,6 +323,20 @@ $("saveBtn").onclick = async () => {
     closeModal();
   } catch (e) { setMsg("msg", "Could not save: " + e.message, true); }
 };
+
+// Title editing (admin): saves when you tap outside the cell or press Enter
+$("body").addEventListener("keydown", e => {
+  if (e.target.classList?.contains("edit") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+});
+$("body").addEventListener("focusout", async e => {
+  const td = e.target; if (!td.classList?.contains("edit")) return;
+  const val = td.textContent.trim();
+  if (val === td.dataset.old) return;
+  try {
+    await updateDoc(doc(db, COL, td.dataset.p), new FieldPath("titles", td.dataset.no), val);
+    td.dataset.old = val;
+  } catch (err) { alert("Could not save title: " + err.message); td.textContent = td.dataset.old; }
+});
 
 $("proj").onchange = e => { current = e.target.value; render(); };
 $("newBtn").onclick = async () => {
@@ -353,7 +376,7 @@ onAuthStateChanged(auth, u => {
   render();
 });
 onSnapshot(col, snap => { projects = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
-  err => { $("body").innerHTML = `<tr><td colspan="5" class="empty">Cannot load: ${esc(err.message)}</td></tr>`; });
+  err => { $("body").innerHTML = `<tr><td colspan="6" class="empty">Cannot load: ${esc(err.message)}</td></tr>`; });
 </script>
 </body>
 </html>
