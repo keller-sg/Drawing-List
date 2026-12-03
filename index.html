@@ -36,6 +36,9 @@
   td.c{text-align:center}
   .ok{color:var(--ok);font-weight:700} .no{color:var(--miss);font-weight:700}
   .old{font-size:12px;color:var(--muted)}
+  .eye{background:none;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:14px;padding:2px 6px;margin-right:8px;color:var(--text)}
+  tr.hid td{opacity:.4}
+  tr.hid td:first-child{opacity:1;color:#64748b;text-decoration:line-through}
   td.title{min-width:260px}
   td.edit{cursor:text;outline:none}
   td.edit:empty::before{content:"tap to add title";color:#475569;font-style:italic}
@@ -294,15 +297,22 @@ function render() {
   let n = 0, noPdf = 0, noDwg = 0;
   for (const p of list) {
     const ds = buildDrawings(p.files || []);
+    const visCount = ds.filter(d => !(p.hidden || {})[d.no]).length;
     if (current === "__all") {
       const g = document.createElement("tr"); g.className = "grp";
-      g.innerHTML = `<td colspan="6">${esc(p.code)}${p.name ? " – " + esc(p.name) : ""} (${ds.length})</td>`; body.append(g);
+      g.innerHTML = `<td colspan="6">${esc(p.code)}${p.name ? " – " + esc(p.name) : ""} (${visCount}${isAdmin && visCount !== ds.length ? ` shown · ${ds.length - visCount} hidden` : ""})</td>`; body.append(g);
     }
+    const hiddenMap = p.hidden || {};
     for (const d of ds) {
-      n++; if (!d.pdf) noPdf++; if (!d.dwg) noDwg++;
+      const hid = !!hiddenMap[d.no];
+      if (hid && !isAdmin) continue;
+      if (!hid) { n++; if (!d.pdf) noPdf++; if (!d.dwg) noDwg++; }
       const tr = document.createElement("tr");
+      if (hid) tr.className = "hid";
       const title = (p.titles || {})[d.no] || "";
-      tr.innerHTML = `<td>${esc(d.no)}</td>
+      const eye = isAdmin ? `<button class="eye" data-p="${esc(p.id)}" data-no="${esc(d.no)}" data-hid="${hid ? 1 : 0}"
+          title="${hid ? "Hidden from viewers – tap to show" : "Shown – tap to hide"}">${hid ? "🙈" : "👁"}</button>` : "";
+      tr.innerHTML = `<td>${eye}${esc(d.no)}</td>
         <td class="title${isAdmin ? " edit" : ""}" ${isAdmin ? 'contenteditable="plaintext-only"' : ""}
             data-p="${esc(p.id)}" data-no="${esc(d.no)}" data-old="${esc(title)}">${esc(title)}</td>
         <td class="c">${esc(d.rev)}</td>
@@ -344,6 +354,14 @@ $("saveBtn").onclick = async () => {
     closeModal();
   } catch (e) { setMsg("msg", "Could not save: " + e.message, true); }
 };
+
+// Show / hide a drawing (admin)
+$("body").addEventListener("click", async e => {
+  const b = e.target.closest?.(".eye"); if (!b) return;
+  const hide = b.dataset.hid !== "1";
+  try { await updateDoc(doc(db, COL, b.dataset.p), new FieldPath("hidden", b.dataset.no), hide); }
+  catch (err) { alert("Could not change: " + err.message); }
+});
 
 // Title editing (admin): saves when you tap outside the cell or press Enter
 $("body").addEventListener("keydown", e => {
