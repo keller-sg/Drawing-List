@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Drafting Drawing List</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--card2:#273449;--text:#e2e8f0;--muted:#94a3b8;--line:#334155;--accent:#38bdf8;
+        --ok:#34d399;--miss:#f87171}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  h1{font-size:20px;margin:0}
+  .sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .btn{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer}
+  .btn.primary{background:var(--accent);color:#0f172a;border-color:var(--accent);font-weight:600}
+  .btn.danger{color:#fca5a5;border-color:#7f1d1d}
+  .btn:disabled{opacity:.5}
+  .pick{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  select{padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px;min-width:260px;max-width:100%}
+  .info{font-size:13px;color:var(--muted)}
+  .info b{color:var(--text)} .info .m{color:var(--miss)}
+  .admin{display:none;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .admin.show{display:flex}
+  .src{font-size:12px;color:var(--muted);margin-top:6px;word-break:break-all}
+  .src a{color:var(--accent)}
+  .wrap{overflow:auto;max-height:calc(100vh - 170px);padding-bottom:90px}
+  table{border-collapse:separate;border-spacing:0;font-size:13px;min-width:820px;width:100%}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:top}
+  thead th{position:sticky;top:0;z-index:3;background:#0b1222;color:var(--accent);font-size:12px;white-space:nowrap}
+  th:first-child,td:first-child{position:sticky;left:0;z-index:2;background:var(--card);font-weight:600;white-space:nowrap}
+  thead th:first-child{z-index:4;background:#0b1222}
+  tbody tr{background:var(--card)}
+  tbody tr:nth-child(even),tbody tr:nth-child(even) td:first-child{background:var(--card2)}
+  td.c{text-align:center}
+  .ok{color:var(--ok);font-weight:700} .no{color:var(--miss);font-weight:700}
+  .fn{font-size:11px;color:var(--muted);word-break:break-all}
+  .folder{font-size:12px;color:var(--muted)}
+  tr.grp td{background:#0b1222 !important;color:var(--accent);font-weight:700;font-size:12px}
+  .fab{position:fixed;right:20px;bottom:24px;width:60px;height:60px;border-radius:50%;font-size:32px;line-height:1;
+       background:var(--accent);color:#0f172a;border:none;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer;z-index:6}
+  .empty{color:var(--muted);text-align:center;padding:30px 0}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:10}
+  .modal.show{display:flex}
+  .sheet{background:var(--card);width:100%;max-width:600px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
+  .sheet h3{margin:0 0 8px}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  input{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-size:15px}
+  .or{text-align:center;color:var(--muted);font-size:12px;margin:12px 0 0}
+  .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+  .msg{font-size:13px;margin-top:10px;color:var(--accent);min-height:18px}
+  .msg.err{color:#fca5a5}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>Drafting Drawing List</h1>
+      <div class="sub" id="who">Viewing only</div>
+    </div>
+    <button class="btn" id="authBtn">Admin sign in</button>
+  </div>
+  <div class="pick">
+    <select id="proj"></select>
+    <span class="info" id="info"></span>
+  </div>
+  <div class="src" id="src"></div>
+  <div class="admin" id="adminBar">
+    <button class="btn" id="rescanBtn">↻ Rescan folder</button>
+    <button class="btn" id="editBtn">Edit</button>
+    <button class="btn danger" id="delBtn">Delete project</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <table>
+    <thead><tr>
+      <th>Drawing No.</th><th>Title</th><th>Rev</th><th>DWG</th><th>PDF</th><th>File name</th><th>Folder</th><th>Last updated</th>
+    </tr></thead>
+    <tbody id="body"><tr><td colspan="8" class="empty">Loading…</td></tr></tbody>
+  </table>
+</div>
+
+<button class="fab" id="newBtn" title="Add project">+</button>
+
+<input type="file" id="dirInput" webkitdirectory directory multiple style="display:none">
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h3 id="mTitle">New project</h3>
+    <label>Project Code *</label><input id="f-code" placeholder="e.g. P1234">
+    <label>Project Name</label><input id="f-name" placeholder="e.g. Tuas Port Phase 3">
+    <label>📁 Paste Google Drive folder link here</label><input id="f-link" placeholder="https://drive.google.com/drive/folders/…">
+    <div class="actions" style="justify-content:flex-start;margin-top:10px">
+      <button class="btn primary" id="scanDriveBtn">Scan Drive link &amp; save</button>
+    </div>
+    <div class="or">— or, for a folder on your PC / company server / synced OneDrive —</div>
+    <div class="actions" style="justify-content:flex-start;margin-top:8px">
+      <button class="btn primary" id="scanLocalBtn">Choose folder &amp; save</button>
+      <button class="btn" id="saveOnlyBtn" style="display:none">Save name only</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="actions"><button class="btn" id="closeBtn">Close</button></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBGJN2DoUUHKVFGW69rU5rbbqcn7H1zXCo",
+  authDomain: "on-going-task.firebaseapp.com",
+  projectId: "on-going-task",
+  storageBucket: "on-going-task.firebasestorage.app",
+  messagingSenderId: "15205442787",
+  appId: "1:15205442787:web:ce4652366732ddaa48d1d6"
+};
+const ADMIN_EMAIL = "azlan5075@gmail.com";
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+const COL = "drawingProjects";
+const col = collection(db, COL);
+
+let projects = [], isAdmin = false, current = "__all";
+let pending = null;        // {mode:"new"|"rescan", id}
+let driveToken = null, tokenAt = 0;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = s => s ? new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"2-digit"}) : "";
+const setMsg = (t, err) => { $("msg").textContent = t; $("msg").className = "msg" + (err ? " err" : ""); };
+
+/* ---------- File name → Drawing No / Title / Rev ---------- */
+function parseName(fileName) {
+  let base = fileName.replace(/\.(dwg|pdf)$/i, "").trim();
+  let rev = "";
+  const m = base.match(/[\s_\-.(\[]*rev(?:ision)?\.?\s*[_\-]?\s*([A-Za-z0-9]{1,3})[)\]]?\s*$/i);
+  if (m) { rev = m[1].toUpperCase(); base = base.slice(0, m.index).trim(); }
+  let no = base, title = "";
+  const s = base.match(/^(\S+?)(?:\s*_\s*|\s+-\s+|\s+)(.+)$/);
+  if (s) { no = s[1].replace(/[_\-]+$/, ""); title = s[2].replace(/_/g, " ").trim(); }
+  return { no, title, rev };
+}
+function buildDrawings(files) {   // files: [{name, folder, date}]
+  const map = new Map();
+  for (const f of files) {
+    const p = parseName(f.name);
+    const key = (p.no + "|" + p.rev).toLowerCase();
+    const d = map.get(key) || { ...p, dwg:false, pdf:false, file:f.name.replace(/\.(dwg|pdf)$/i,""), folder:f.folder||"", date:"" };
+    if (/\.dwg$/i.test(f.name)) d.dwg = true; else d.pdf = true;
+    if (!d.title && p.title) d.title = p.title;
+    if ((f.date||"") > d.date) d.date = f.date;
+    map.set(key, d);
+  }
+  return [...map.values()].sort((a,b) => a.no.localeCompare(b.no, undefined, {numeric:true}) || a.rev.localeCompare(b.rev, undefined, {numeric:true}));
+}
+
+/* ---------- Google Drive scan ---------- */
+function folderIdFrom(link) {
+  const m = link.match(/folders\/([\w-]+)/) || link.match(/[?&]id=([\w-]+)/);
+  return m ? m[1] : (/^[\w-]{20,}$/.test(link.trim()) ? link.trim() : null);
+}
+async function getDriveToken() {
+  if (driveToken && Date.now() - tokenAt < 50*60*1000) return driveToken;
+  const p = new GoogleAuthProvider();
+  p.addScope("https://www.googleapis.com/auth/drive.readonly");
+  p.setCustomParameters({ login_hint: ADMIN_EMAIL });
+  const r = await signInWithPopup(auth, p);
+  driveToken = GoogleAuthProvider.credentialFromResult(r).accessToken; tokenAt = Date.now();
+  return driveToken;
+}
+async function driveWalk(token, folderId, path, out) {
+  let pageToken = "";
+  do {
+    const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+    const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,mimeType,modifiedTime)` +
+      `&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? "&pageToken="+pageToken : ""}`;
+    const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+    if (!res.ok) {
+      if (res.status === 401) driveToken = null;
+      throw new Error(`Google Drive error ${res.status}: ${(await res.text()).slice(0,180)}`);
+    }
+    const j = await res.json();
+    for (const f of j.files || []) {
+      if (f.mimeType === "application/vnd.google-apps.folder")
+        await driveWalk(token, f.id, path ? path + "/" + f.name : f.name, out);
+      else if (/\.(dwg|pdf)$/i.test(f.name))
+        out.push({ name: f.name, folder: path, date: (f.modifiedTime||"").slice(0,10) });
+    }
+    setMsg(`Scanning… ${out.length} DWG/PDF files found`);
+    pageToken = j.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+async function scanDrive(link) {
+  const id = folderIdFrom(link);
+  if (!id) throw new Error("That doesn't look like a Google Drive folder link.");
+  const token = await getDriveToken();        // must be first await (popup needs the tap)
+  setMsg("Scanning Google Drive…");
+  return driveWalk(token, id, "", []);
+}
+
+/* ---------- Local folder scan ---------- */
+function filesFromPicker(list) {
+  const out = [];
+  for (const f of list) {
+    if (!/\.(dwg|pdf)$/i.test(f.name)) continue;
+    const parts = (f.webkitRelativePath || f.name).split("/");
+    out.push({ name: f.name, folder: parts.slice(1, -1).join("/"), date: new Date(f.lastModified).toISOString().slice(0,10) });
+  }
+  return out;
+}
+
+/* ---------- Save ---------- */
+async function saveProject(files, source, link, folderName) {
+  const drawings = buildDrawings(files);
+  const data = { drawings, source, link: link || "", folderName: folderName || "", fileCount: files.length, scannedAt: serverTimestamp() };
+  if (pending.mode === "new") {
+    const code = $("f-code").value.trim(), name = $("f-name").value.trim();
+    const ref = await addDoc(col, { code, name, ...data, createdMs: Date.now() });
+    current = ref.id;
+  } else {
+    if (pending.mode === "edit") { data.code = $("f-code").value.trim(); data.name = $("f-name").value.trim(); }
+    await updateDoc(doc(db, COL, pending.id), data);
+  }
+  setMsg(`Saved ✓ ${drawings.length} drawings from ${files.length} files`);
+  setTimeout(closeModal, 900);
+}
+
+/* ---------- UI ---------- */
+function render() {
+  const sel = $("proj"); sel.replaceChildren(new Option(`All projects (${projects.length})`, "__all"));
+  [...projects].sort((a,b) => (a.code||"").localeCompare(b.code||"", undefined, {numeric:true}))
+    .forEach(p => sel.append(new Option(`${p.code}${p.name ? " – " + p.name : ""}`, p.id)));
+  if (current !== "__all" && !projects.some(p => p.id === current)) current = "__all";
+  sel.value = current;
+
+  const list = current === "__all" ? [...projects].sort((a,b)=>(a.code||"").localeCompare(b.code||"",undefined,{numeric:true}))
+                                   : projects.filter(p => p.id === current);
+  const body = $("body"); body.replaceChildren();
+  let n = 0, noPdf = 0, noDwg = 0;
+  for (const p of list) {
+    const ds = p.drawings || [];
+    if (current === "__all") {
+      const g = document.createElement("tr"); g.className = "grp";
+      g.innerHTML = `<td colspan="8">${esc(p.code)}${p.name ? " – " + esc(p.name) : ""} (${ds.length})</td>`; body.append(g);
+    }
+    for (const d of ds) {
+      n++; if (!d.pdf) noPdf++; if (!d.dwg) noDwg++;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${esc(d.no)}</td><td>${esc(d.title)}</td><td class="c">${esc(d.rev)}</td>
+        <td class="c ${d.dwg?"ok":"no"}">${d.dwg?"✓":"✗"}</td><td class="c ${d.pdf?"ok":"no"}">${d.pdf?"✓":"✗"}</td>
+        <td class="fn">${esc(d.file)}</td><td class="folder">${esc(d.folder)}</td><td>${fmt(d.date)}</td>`;
+      body.append(tr);
+    }
+  }
+  if (!n) body.innerHTML = `<tr><td colspan="8" class="empty">${projects.length ? "No DWG/PDF files in this project" : "No projects yet"}</td></tr>`;
+  $("info").innerHTML = `<b>${n}</b> drawings · <span class="m">${noPdf} no PDF</span> · <span class="m">${noDwg} no DWG</span>`;
+
+  const cur = projects.find(p => p.id === current);
+  $("src").innerHTML = cur ? (cur.source === "drive" && cur.link
+      ? `Source: <a href="${esc(cur.link)}" target="_blank" rel="noopener">Google Drive folder</a>`
+      : `Source: folder on PC${cur.folderName ? " (" + esc(cur.folderName) + ")" : ""}`)
+      + (cur.scannedAt?.toDate ? ` · last scanned ${cur.scannedAt.toDate().toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"})}` : "")
+    : "";
+  $("adminBar").classList.toggle("show", isAdmin);
+  ["rescanBtn","editBtn","delBtn"].forEach(id => $(id).disabled = !cur);
+}
+
+function openModal(mode, p) {
+  pending = { mode, id: p?.id };
+  $("mTitle").textContent = mode === "new" ? "New project" : "Edit project";
+  $("f-code").value = p?.code || ""; $("f-name").value = p?.name || ""; $("f-link").value = p?.link || "";
+  $("saveOnlyBtn").style.display = mode === "edit" ? "" : "none";
+  setMsg(""); $("modal").classList.add("show");
+}
+const closeModal = () => { $("modal").classList.remove("show"); pending = null; };
+
+$("proj").onchange = e => { current = e.target.value; render(); };
+$("newBtn").onclick = async () => {
+  if (!isAdmin) {
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { return alert(e.message); }
+    if (auth.currentUser?.email !== ADMIN_EMAIL) return alert("Only the admin account can add projects.");
+    isAdmin = true;
+  }
+  openModal("new");
+};
+$("editBtn").onclick = () => openModal("edit", projects.find(p => p.id === current));
+$("closeBtn").onclick = closeModal;
+$("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
+
+$("scanDriveBtn").onclick = async () => {
+  if (!$("f-code").value.trim()) return setMsg("Please fill in the Project Code first.", true);
+  const link = $("f-link").value.trim();
+  if (!link) return setMsg("Paste the Google Drive folder link first.", true);
+  try { const files = await scanDrive(link); await saveProject(files, "drive", link, ""); }
+  catch (e) { setMsg(e.message, true); }
+};
+$("scanLocalBtn").onclick = () => {
+  if (!$("f-code").value.trim()) return setMsg("Please fill in the Project Code first.", true);
+  $("dirInput").value = ""; $("dirInput").click();
+};
+$("saveOnlyBtn").onclick = async () => {
+  try { await updateDoc(doc(db, COL, pending.id), { code: $("f-code").value.trim(), name: $("f-name").value.trim() }); closeModal(); }
+  catch (e) { setMsg(e.message, true); }
+};
+$("dirInput").onchange = async e => {
+  const list = e.target.files; if (!list?.length || !pending) return;
+  const folderName = (list[0].webkitRelativePath || "").split("/")[0];
+  try { setMsg("Reading folder…"); await saveProject(filesFromPicker(list), "local", "", folderName); }
+  catch (err) { setMsg(err.message, true); alert("Could not save: " + err.message); }
+};
+$("rescanBtn").onclick = async () => {
+  const p = projects.find(x => x.id === current); if (!p) return;
+  if (p.source === "drive" && p.link) {
+    pending = { mode: "rescan", id: p.id };
+    $("rescanBtn").textContent = "Scanning…";
+    try {
+      const files = await scanDrive(p.link);
+      await updateDoc(doc(db, COL, p.id), { drawings: buildDrawings(files), fileCount: files.length, scannedAt: serverTimestamp() });
+    } catch (e) { alert(e.message); }
+    $("rescanBtn").textContent = "↻ Rescan folder"; pending = null;
+  } else {
+    openModal("edit", p);
+    setMsg("Tap “Choose folder & save” and pick the same folder again.");
+  }
+};
+$("delBtn").onclick = async () => {
+  const p = projects.find(x => x.id === current);
+  if (!p || !confirm(`Delete project ${p.code} from the list? (Your real files are not touched.)`)) return;
+  try { await deleteDoc(doc(db, COL, p.id)); current = "__all"; } catch (e) { alert(e.message); }
+};
+
+$("authBtn").onclick = async () => {
+  if (auth.currentUser) { driveToken = null; return signOut(auth); }
+  const prov = new GoogleAuthProvider();
+  try { await signInWithPopup(auth, prov); }
+  catch (err) { if (String(err.code).includes("popup")) signInWithRedirect(auth, prov); else alert(err.message); }
+};
+onAuthStateChanged(auth, u => {
+  isAdmin = !!u && u.email === ADMIN_EMAIL;
+  $("authBtn").textContent = u ? "Sign out" : "Admin sign in";
+  $("who").textContent = isAdmin ? "Admin · you can add & rescan projects" : (u ? "Signed in (view only)" : "Viewing only");
+  render();
+});
+onSnapshot(col, snap => { projects = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
+  err => { $("body").innerHTML = `<tr><td colspan="8" class="empty">Cannot load: ${esc(err.message)}</td></tr>`; });
+</script>
+</body>
+</html>
